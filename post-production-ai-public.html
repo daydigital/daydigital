@@ -1,0 +1,676 @@
+<title>Post Production AI Accountability</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: a reel can. Four numbered reels of graphics, each headed by a timecode strip. */
+:root{
+  --bg:#eceff2; --surface:#ffffff; --ink:#12161b; --muted:#566170; --line:#d2d8df;
+  --amber:#b05f00; --amber-soft:#f6e3c8; --teal:#0b6f78; --teal-soft:#cfe9ea;
+  --gap:#c9372c;
+  --l1:#4a6a8a; --l2:#3f7d8c; --l3:#3e8c7a; --l4:#7f9332; --l5:#c0832a; --l6:#b05f00;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;
+  --body:"Barlow",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1014; --surface:#151a21; --ink:#e9edf1; --muted:#9aa5b3; --line:#2b333d;
+  --amber:#f2a33a; --amber-soft:#3a2a12; --teal:#4cc3cc; --teal-soft:#10353a; --gap:#ff6b5e;
+  --l1:#7fa3c7; --l2:#6bb7c7; --l3:#6bc4a8; --l4:#b5cc5e; --l5:#e9a94a; --l6:#f2a33a;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1014; --surface:#151a21; --ink:#e9edf1; --muted:#9aa5b3; --line:#2b333d;
+  --amber:#f2a33a; --amber-soft:#3a2a12; --teal:#4cc3cc; --teal-soft:#10353a; --gap:#ff6b5e;
+  --l1:#7fa3c7; --l2:#6bb7c7; --l3:#6bc4a8; --l4:#b5cc5e; --l5:#e9a94a; --l6:#f2a33a;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;
+  padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.02}
+h1{font-size:clamp(40px,7vw,76px);font-weight:700;letter-spacing:.01em;text-transform:uppercase}
+h2{font-size:clamp(28px,4vw,40px);font-weight:700;text-transform:uppercase}
+h3{font-size:20px;font-weight:600;letter-spacing:.03em;text-transform:uppercase}
+p{margin:0;max-width:65ch}
+.tc{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.reelhead{display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--ink);padding-top:12px}
+.reelhead .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lede{color:var(--muted);font-size:18px}
+.banner{border:1px solid var(--amber);background:var(--amber-soft);padding:12px 16px;border-radius:4px;font-size:14px;max-width:none}
+.banner b{font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px}
+.stack{display:flex;flex-direction:column;gap:20px}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.stage{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--amber);border-radius:4px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.stage:nth-child(even){border-top-color:var(--teal)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--display);font-weight:600;font-size:17px;letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line);border-radius:3px;padding:3px 8px;background:var(--bg)}
+.gen{margin-top:12px;border:1.5px dashed var(--amber);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.arrow{color:var(--muted);font-family:var(--mono);font-size:12px}
+
+/* matrix */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;font-size:14px}
+th{font-weight:500;color:var(--muted);vertical-align:bottom;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+th:first-child,td:first-child{text-align:left}
+td:first-child{font-family:var(--display);font-weight:600;font-size:18px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+tr.group td{background:var(--bg);font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;text-align:left}
+.dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid var(--amber);vertical-align:middle}
+.dot.full{background:var(--amber)}
+.dot.half{background:linear-gradient(90deg,var(--amber) 50%,transparent 50%)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.score{font-family:var(--mono);color:var(--muted);font-size:13px}
+
+/* coverage bars */
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar{display:grid;grid-template-columns:minmax(120px,230px) 1fr 70px;gap:12px;align-items:center}
+.track{height:14px;background:var(--bg);border-radius:0 3px 3px 0;position:relative}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--teal);border-radius:0 4px 4px 0}
+.bar .n{font-family:var(--mono);font-size:13px;text-align:right}
+
+/* timeline */
+.tl{display:flex;flex-direction:column}
+.ev{display:grid;grid-template-columns:70px 14px 1fr;gap:14px;padding-bottom:18px}
+.ev .yr{font-family:var(--mono);font-size:14px;font-weight:500;padding-top:2px}
+.ev .mk{position:relative}
+.ev .mk::before{content:"";position:absolute;left:5px;top:0;bottom:-18px;width:2px;background:var(--line)}
+.ev:last-child .mk::before{display:none}
+.ev .mk i{position:absolute;left:0;top:6px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:3px solid var(--amber)}
+.ev.lab .mk i{border-color:var(--teal);border-radius:2px}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ev b{font-weight:600}
+
+/* chain */
+.chain{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;position:relative}
+.node{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.node h3{font-size:18px}
+.node .knows{font-size:13px;color:var(--muted)}
+.node.blind{border-color:var(--gap);border-style:dashed}
+.node.blind .tag{color:var(--gap)}
+.scen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.scen .panel{display:flex;flex-direction:column;gap:10px}
+.q{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.q div{border-left:3px solid var(--teal);padding:4px 0 4px 12px;font-size:15px}
+.q b{display:block;font-family:var(--display);font-size:22px;color:var(--teal)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cols .panel{display:flex;flex-direction:column;gap:14px}
+.chart{display:flex;align-items:flex-end;gap:18px;height:190px;border-bottom:2px solid var(--ink);padding-top:24px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.col .v{font-family:var(--mono);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.col .b{width:100%;max-width:90px;background:var(--teal);border-radius:4px 4px 0 0}
+.col.am .b{background:var(--amber)}
+.xl{display:flex;gap:18px}
+.xl span{flex:1;text-align:center;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.flow{display:grid;grid-template-columns:minmax(130px,230px) 1fr 48px;gap:8px 12px;align-items:center}
+.flow .t{height:16px;background:var(--bg);border-radius:0 3px 3px 0}
+.flow .t i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--teal)}
+.flow .t.out i{background:var(--amber)}
+.flow .n{font-family:var(--mono);font-size:14px;text-align:right}
+.stat{display:flex;gap:28px;flex-wrap:wrap}
+.stat div{display:flex;flex-direction:column}
+.stat b{font-family:var(--display);font-size:44px;line-height:1;font-weight:700}
+.stat span{font-size:13px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+.chart.dense,.xl.dense{gap:8px}
+.flow.wide{grid-template-columns:minmax(150px,260px) 1fr 48px}
+blockquote.pull{margin:0;padding:4px 0 4px 16px;border-left:3px solid var(--amber);font-size:18px;max-width:70ch}
+blockquote.pull cite{display:block;margin-top:8px;font-family:var(--mono);font-size:12px;font-style:normal;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+a{color:var(--teal)}
+h3.sub{font-size:26px;border-top:1px solid var(--line);padding-top:24px}
+@media (max-width:860px){.cols{grid-template-columns:1fr}.flow{grid-template-columns:1fr 44px}.flow .t{grid-column:1 / -1;order:3}}
+/* layers reel */
+.lx-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:20px;align-items:start}
+.lx-stackwrap{display:grid;grid-template-columns:1fr 54px;gap:12px;position:sticky;top:12px}
+.lx-layers{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
+.lx-layers button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-left:10px solid var(--c);border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.lx-layers button:hover{border-color:var(--c)}
+.lx-layers button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.lx-layers button[aria-pressed="true"]{background:var(--bg);border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c)}
+.lx-layers .nm{font-family:var(--display);font-weight:700;font-size:24px;text-transform:uppercase;letter-spacing:.02em}
+.lx-layers .kw{font-size:13px;color:var(--muted)}
+.lx-axis{display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.lx-axis .ln{flex:1;width:2px;background:linear-gradient(to top,var(--l1),var(--l6));margin:8px 0;position:relative}
+.lx-axis .ln::after{content:"";position:absolute;top:-2px;left:-5px;border:6px solid transparent;border-bottom:9px solid var(--l6);border-top:0}
+.lx-axis span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
+.lx-detail{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--c);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:18px}
+.lx-detail h3{font-size:18px;color:var(--muted);letter-spacing:.04em}
+.lx-blk{display:flex;flex-direction:column;gap:6px}
+.lx-blk p{font-size:15px}
+.lx-aq{border-left:3px solid var(--amber);padding-left:12px}
+.lx-aq p{font-size:17px;font-weight:500}
+.lx-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lx-tool{border:1px solid var(--line);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0;background:var(--bg)}
+.lx-tool b{font-family:var(--display);font-size:20px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.lx-tool .d{font-size:14px}
+.lx-tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);padding:1px 6px;border-radius:3px;color:var(--muted);width:fit-content}
+.lx-tag.ship{border-color:var(--teal);color:var(--teal)}
+.lx-tag.beta{border-color:var(--amber);color:var(--amber)}
+.lx-tag.unc{border-style:dashed}
+.srcs{font-size:13px;color:var(--muted)}
+.srcs ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:2px}
+@media (max-width:900px){.lx-grid{grid-template-columns:1fr}.lx-stackwrap{position:static}.lx-tools{grid-template-columns:1fr}}
+/* legal reel */
+table.lg{min-width:940px}
+table.lg th,table.lg td{text-align:left;vertical-align:top;font-size:14px}
+table.lg td:first-child{white-space:normal;min-width:190px;font-size:17px}
+.lgst{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:3px;padding:1px 6px;margin-bottom:4px;color:var(--muted)}
+.lgst.set{border-color:var(--teal);color:var(--teal)}
+.lgst.rul{border-color:var(--ink);color:var(--ink)}
+.lgst.pen{border-color:var(--amber);color:var(--amber);border-style:dashed}
+
+.fc-edge{fill:none;stroke-width:2.2;opacity:.85}
+.fc-edge.dim{opacity:.07}
+.fc-node{fill:var(--surface);stroke:var(--line)}
+.fc-n{font-family:var(--display);font-weight:600;font-size:19px;fill:var(--ink);text-transform:uppercase;letter-spacing:.02em}
+.fc-s{font-family:var(--body);font-size:12px;fill:var(--muted)}
+.fc-r{font-family:var(--body);font-size:14px;fill:var(--ink)}
+.fc-g{cursor:pointer;outline:none}
+.fc-g:hover .fc-node{stroke:var(--ink)}
+.fc-g:focus-visible .fc-node{stroke:var(--ink);stroke-width:2.5}
+.fc-legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.fc-legend span{display:inline-flex;align-items:center;gap:8px}
+.fc-legend i{display:inline-block;width:28px;height:0;border-top:3px solid var(--c)}
+.fc-list summary{cursor:pointer;font-weight:500}
+.fc-list ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+footer{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+@media (max-width:860px){
+  .pipe,.chain{grid-template-columns:1fr}
+  .scen,.q{grid-template-columns:1fr}
+  .bar{grid-template-columns:1fr 60px}
+  .bar .track{grid-column:1 / -1;order:3}
+}
+@media (prefers-reduced-motion:no-preference){.fill{transition:width .6s ease}}
+</style>
+
+<div class="wrap">
+
+<header class="stack">
+  <span class="tc">Post production and AI · Information current to late November 2026</span>
+  <h1>Who answers for the shot the software made?</h1>
+  <p class="lede">The picture editor, sound mixer and VFX artist all work inside licensed software. That software now offers to translate dialogue, clean a voice, extend a shot or invent a stock plate. Nobody in the chain is required to say when it did.</p>
+  <p class="banner"><b>About this page.</b> Information comes from public sources and vendor announcements, current to late November 2026. Software features and court cases change quickly, so check the sources listed in each section before relying on a detail.</p>
+</header>
+
+<!-- REEL 1 -->
+<section class="stack" aria-labelledby="r1">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 1 · TC 01:00:00:00</span><span class="tc">The standard toolset</span></div>
+    <h2 id="r1">Where the work happens</h2>
+    <p class="lede">Five stages, each with its common software. A generative layer now feeds all of them.</p>
+  </div>
+  <div class="pipe">
+    <div class="stage"><h3>Picture edit</h3><div class="chips"><span class="chip">Avid Media Composer</span><span class="chip">Adobe Premiere Pro</span><span class="chip">DaVinci Resolve</span><span class="chip">Final Cut Pro</span></div></div>
+    <div class="stage"><h3>Sound</h3><div class="chips"><span class="chip">Pro Tools</span><span class="chip">iZotope RX</span><span class="chip">Fairlight</span><span class="chip">Nuendo</span></div></div>
+    <div class="stage"><h3>Visual effects</h3><div class="chips"><span class="chip">Foundry Nuke</span><span class="chip">Autodesk Flame</span><span class="chip">After Effects</span><span class="chip">Houdini</span></div></div>
+    <div class="stage"><h3>Colour</h3><div class="chips"><span class="chip">DaVinci Resolve</span><span class="chip">FilmLight Baselight</span><span class="chip">Autodesk Flame</span></div></div>
+    <div class="stage"><h3>Localization</h3><div class="chips"><span class="chip">ElevenLabs</span><span class="chip">Flawless AI</span><span class="chip">Deepdub</span><span class="chip">Respeecher</span></div></div>
+  </div>
+  <div class="gen">
+    <span class="tc">Generative layer, touches every stage</span>
+    <div class="chips"><span class="chip">Runway</span><span class="chip">Adobe Firefly</span><span class="chip">Moonvalley</span><span class="chip">Topaz Video AI</span></div>
+    <span class="arrow">Some arrive as separate apps. Some now sit inside the timeline you already use.</span>
+  </div>
+</section>
+
+<!-- REEL 2 -->
+<section class="stack" aria-labelledby="r2">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 2 · TC 01:10:00:00</span><span class="tc">AI built into the software</span></div>
+    <h2 id="r2">How much AI is already inside</h2>
+    <p class="lede">Six jobs that used to need a person, a vendor or a budget line. Hover or tap a dot for the feature name.</p>
+  </div>
+  <div class="panel stack">
+    <div class="legend" aria-label="Legend">
+      <span><i class="dot full"></i>Built in</span>
+      <span><i class="dot half"></i>Partner, plug in or separate app</span>
+      <span><i class="dot"></i>None found</span>
+    </div>
+    <div class="scroll"><table id="matrix"></table></div>
+  </div>
+  <div class="panel stack">
+    <h3>Tools with the job built in</h3>
+    <div class="bars" id="bars"></div>
+    <p class="tc" id="barnote"></p>
+  </div>
+  <div class="panel stack">
+    <h3>How each tool connects to AI</h3>
+    <p>Each line runs from a professional tool to the AI it connects to. Hover or tap a tool or an AI source to light up its lines. The colour of a line shows how the connection works.</p>
+    <div class="fc-legend" id="fc-legend"></div>
+    <div class="scroll" id="fc-chart"></div>
+    <details class="fc-list"><summary>Read the chart as a list</summary><ul id="fc-list"></ul></details>
+    <p class="note">Lines show connections announced or shipping as of November 2026, checked in the sources listed under Reel 3. They show what a tool connects to, not how often people use it. Final Cut Pro, iZotope RX and other tools are not covered yet.</p>
+  </div>
+</section>
+
+<!-- REEL 3 -->
+<section class="stack" aria-labelledby="rlx">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 3 · TC 01:20:00:00</span><span class="tc">The levels of AI</span></div>
+    <h2 id="rlx">Layers of AI in post production</h2>
+    <p class="lede">Each layer sits on the one below it. Tap a layer to see the professional tools using it right now, what they do, and what could come next.</p>
+  </div>
+  <p class="banner"><b>Reading the status tags.</b> Each tool carries a tag: Shipping, Beta, Preview or Single source. Tool details come from trade press and vendor announcements through November 2026. Confirm the version number against the vendor's own release notes.</p>
+  <div class="lx-grid">
+    <div class="lx-stackwrap">
+      <ol class="lx-layers" id="lx-layers" aria-label="Layers of AI, newest at the top"></ol>
+      <div class="lx-axis" aria-hidden="true"><span>Newer, less traceable</span><div class="ln"></div><span>Older, easier to audit</span></div>
+    </div>
+    <article class="lx-detail" id="lx-detail" aria-live="polite"></article>
+  </div>
+  <div class="panel stack">
+    <h3>What the stack shows</h3>
+    <p>The lower layers follow rules a person wrote, so every step can be checked. The upper layers make probable guesses and are built from data nobody on the project saw. The higher the layer, the harder it is to say who decided what.</p>
+    <p>The oldest layer can also help. Adobe stamps Generative Extend results with Content Credentials, and Netflix asks production partners to tell it before they use generative AI. Put those two ideas together and disclosure could be checked automatically before a show ships.</p>
+  </div>
+  <div class="srcs">
+    <span class="tc">Sources for this reel</span>
+    <ul>
+      <li><a href="https://helpx.adobe.com/au/premiere-pro/using/whats-new/2025-2.html" target="_blank" rel="noopener">Adobe, Premiere Pro feature summary (April 2025 release)</a></li>
+      <li><a href="https://blog.adobe.com/en/publish/2026/09/08/generate-create-directly-in-your-timeline-with-new-ai-powered-innovations-in-premiere-after-effects" target="_blank" rel="noopener">Adobe, AI innovations in Premiere and After Effects (September 2026)</a></li>
+      <li><a href="https://www.creativebloq.com/news/adobe-premiere-pro-is-getting-an-ai-agent-to-do-the-boring-editing-jobs" target="_blank" rel="noopener">Creative Bloq, Premiere Pro AI agent</a></li>
+      <li><a href="https://www.newsshooter.com/2026/06/02/davinci-resolve-21-final-release/" target="_blank" rel="noopener">Newsshooter, DaVinci Resolve 21 final release</a> and <a href="https://www.broadcastnow.co.uk/post-and-vfx/blackmagic-adds-ai-search-and-voice-creation-in-davinci-resolve-21/5216037.article" target="_blank" rel="noopener">Broadcast, AI search and voice creation in Resolve 21</a></li>
+      <li><a href="https://www.avid.com/press-room/2026/08/avid-shows-the-future-of-agentic-editing-at-ibc2026" target="_blank" rel="noopener">Avid, agentic editing at IBC 2026</a> and <a href="https://www.tvtechnology.com/production/avid-and-google-cloud-partner-on-delivering-agentic-ai-to-media-production" target="_blank" rel="noopener">TV Technology, Avid and Google Cloud</a></li>
+      <li><a href="https://audioxpress.com/news/avid-expands-pro-tools-with-new-extensions-framework-local-ai-stem-separation-and-mpe-support" target="_blank" rel="noopener">audioXpress, Pro Tools extensions and local AI stem separation</a></li>
+      <li><a href="https://www.cgchannel.com/2026/11/autodesk-releases-flame-2027/" target="_blank" rel="noopener">CG Channel, Autodesk Flame 2027.2</a></li>
+      <li><a href="https://www.foundry.com/news-and-awards/foundry-releases-nuke-17-advancing-compositing-workflows" target="_blank" rel="noopener">Foundry, Nuke 17 release</a></li>
+      <li><a href="https://www.thewrap.com/netflix-generative-ai-use-content-production-guidelines/" target="_blank" rel="noopener">TheWrap, Netflix generative AI guidelines</a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="stack" aria-labelledby="rs">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 4 · TC 01:30:00:00</span><span class="tc">Avid and ACE survey, Oct 2026</span></div>
+    <h2 id="rs">What working editors say</h2>
+    <p class="lede">120 members of American Cinema Editors answered 17 questions about AI in post. Most already use it. They welcome it for the work around the edit and want it kept away from authorship.</p>
+  </div>
+  <div class="panel stack">
+    <div class="stat">
+      <div><b>77.5%</b><span>already use AI in their work (93 of 120)</span></div>
+      <div><b>70.8%</b><span>of the 65 who use it monthly or more say it made them faster</span></div>
+      <div><b>27.5%</b><span>use generative images or video</span></div>
+      <div><b>49.2%</b><span>name ethics, copyright or security as the biggest barrier</span></div>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <h3>What editors use AI for today</h3>
+      <div class="flow" role="img" aria-label="Share of 120 editors using AI for: transcription 60.0 percent, audio cleanup 55.0, search 39.2, generative images or video 27.5">
+        <span>Transcription</span><div class="t"><i style="width:60%"></i></div><span class="n">60%</span>
+        <span>Audio cleanup</span><div class="t"><i style="width:55%"></i></div><span class="n">55%</span>
+        <span>Search</span><div class="t"><i style="width:39.2%"></i></div><span class="n">39%</span>
+        <span>Generative images or video</span><div class="t out"><i style="width:27.5%"></i></div><span class="n">28%</span>
+      </div>
+      <p class="note">Editors could pick more than one answer. Bars run from 0 to 100 percent of all 120.</p>
+    </div>
+    <div class="panel">
+      <h3>Biggest barrier to adoption</h3>
+      <div class="flow" role="img" aria-label="Biggest barrier: ethics, copyright and security 49.2 percent. Tools that do not integrate well 15.0 percent. Creative quality, trust in results and lack of clear benefit each 13.3 percent or less.">
+        <span>Ethics, copyright, security</span><div class="t"><i style="width:49.2%"></i></div><span class="n">49%</span>
+        <span>Tools that don't integrate</span><div class="t"><i style="width:15%"></i></div><span class="n">15%</span>
+        <span>Each of the next three, at most</span><div class="t"><i style="width:13.3%"></i></div><span class="n">13%</span>
+      </div>
+      <p class="note">The next three are creative quality, trust in results and lack of clear benefit.</p>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <h3>Has AI made you faster?</h3>
+      <div class="flow" role="img" aria-label="Share saying AI made them faster, by how often they use it: daily or weekly 76.2 percent, monthly 60.9, rarely or never 18.2">
+        <span>Use it daily or weekly</span><div class="t"><i style="width:76.2%"></i></div><span class="n">76%</span>
+        <span>Use it monthly</span><div class="t"><i style="width:60.9%"></i></div><span class="n">61%</span>
+        <span>Rarely or never</span><div class="t"><i style="width:18.2%"></i></div><span class="n">18%</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>AI should enhance, not replace, creative intent</h3>
+      <div class="flow" role="img" aria-label="Share who agree: daily or weekly users 98 percent, all editors 86.7, rarely or never 78">
+        <span>Use it daily or weekly</span><div class="t"><i style="width:98%"></i></div><span class="n">98%</span>
+        <span>All editors</span><div class="t"><i style="width:86.7%"></i></div><span class="n">87%</span>
+        <span>Rarely or never</span><div class="t"><i style="width:78%"></i></div><span class="n">78%</span>
+      </div>
+      <p class="note">The editors who use AI the most draw the line the hardest.</p>
+    </div>
+  </div>
+  <div class="panel stack">
+    <h3>Read across to the accountability question</h3>
+    <blockquote class="pull">“How, when using integrated tech, do we trust that the AI companies are not using our daily work to train in order to develop technology that will one day try to replace working post professionals?”<cite>Editor, in the Avid and ACE survey</cite></blockquote>
+    <p>67.5% say it matters that AI is built into the tools they already use, and 63.3% want tighter integration. Built in AI is also the hardest to see. The same editors name data, copyright and ethics as their top worry. That puts the accountability question inside the timeline.</p>
+    <p class="note">Source: Avid, “Everything But the Cut”, October 16, 2026, from a Q2 2026 survey of 120 ACE members run by Avid with ACE. Avid sells Media Composer, the respondents chose to answer, and ACE members are mostly American, so the results may not match the experience of editors in other countries. Avid also publishes a longer <a href="https://images.avid.com/avidcom/PDFs/AI_in_Post_By_The_Numbers-final.pdf">By the Numbers report</a>.</p>
+  </div>
+</section>
+
+<section class="stack" aria-labelledby="r5">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 5 · TC 01:40:00:00</span><span class="tc">How it arrived</span></div>
+    <h2 id="r5">The quiet years, then the fast ones</h2>
+  </div>
+  <div class="panel tl">
+    <div class="ev"><span class="yr">2019</span><span class="mk"><i></i></span><div><span class="tag">Tool</span><br><b>DaVinci Resolve 16</b> adds a neural engine for face and object tools inside a colour and edit suite.</div></div>
+    <div class="ev"><span class="yr">2020</span><span class="mk"><i></i></span><div><span class="tag">Tool</span><br><b>After Effects Roto Brush 2</b> makes machine assisted masking an everyday step.</div></div>
+    <div class="ev"><span class="yr">2023</span><span class="mk"><i></i></span><div><span class="tag">Tool</span><br><b>Text based editing and Firefly</b> arrive from Adobe. Editing by transcript becomes normal.</div></div>
+    <div class="ev lab"><span class="yr">2023</span><span class="mk"><i></i></span><div><span class="tag">Labour</span><br><b>WGA and SAG AFTRA strikes</b> end with the first major AI terms in industry contracts.</div></div>
+    <div class="ev"><span class="yr">2024</span><span class="mk"><i></i></span><div><span class="tag">Tool</span><br><b>Generative Extend</b> previewed for Premiere Pro. Runway signs a studio deal with Lionsgate.</div></div>
+    <div class="ev"><span class="yr">2025</span><span class="mk"><i></i></span><div><span class="tag">Tool</span><br><b>Generated footage in a streaming series.</b> Netflix says generative AI made a building collapse shot in <i>El Eternauta</i>.</div></div>
+  </div>
+  <p class="tc">Dates come from company and vendor announcements.</p>
+</section>
+
+<!-- REEL 7 -->
+<section class="stack" aria-labelledby="rlg">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 6 · TC 01:50:00:00</span><span class="tc">The courtrooms</span></div>
+    <h2 id="rlg">Who gets paid for the work the models learned from</h2>
+    <p class="lede">Authors, artists, studios, publishers and musicians are suing AI companies over what the models were trained on and what they produce. Courts have not agreed with each other. Only one big case has produced payments so far.</p>
+  </div>
+  <p class="banner"><b>Status as of late November 2026, from press reports.</b> This is a summary, not legal advice. Cases move quickly, so confirm each one on the court docket before relying on it.</p>
+
+  <div class="panel stack">
+    <div class="stat">
+      <div><b>$1.5B</b><span>Anthropic settlement with authors, final approval July 2026</span></div>
+      <div><b>70+</b><span>suits filed by copyright owners against AI companies by the end of 2025</span></div>
+      <div><b>3</b><span>major studios suing Midjourney: Disney, Universal, Warner Bros. Discovery</span></div>
+      <div><b>Nov 13</b><span>Ontario Court of Appeal lets the news publishers' case against OpenAI go ahead</span></div>
+    </div>
+  </div>
+
+  <div class="panel stack">
+    <h3>The cases, by region</h3>
+    <div class="scroll">
+    <table class="lg">
+      <thead><tr><th>Case</th><th>Who is suing</th><th>What it is about</th><th>Where it stands</th></tr></thead>
+      <tbody>
+        <tr class="group"><td colspan="4">United States</td></tr>
+        <tr><td>Bartz v. Anthropic</td><td>Authors</td><td>Books used to train an AI model</td><td><span class="lgst set">Settled</span><br>A judge held that training on lawfully bought books was fair use and that downloading pirated copies was not. The case settled for $1.5 billion, with final approval in July 2026. About $3,000 per book, with first payments due the week of November 23, 2026 and more through September 2027.</td></tr>
+        <tr><td>Kadrey v. Meta</td><td>Authors</td><td>Books used to train Meta's models</td><td><span class="lgst rul">Ruled</span><br>Training was held fair use on that record because the authors showed no market harm. Claims about piracy continue. No appeal decision yet.</td></tr>
+        <tr><td>Thomson Reuters v. Ross Intelligence</td><td>Legal publisher</td><td>Copying Westlaw headnotes to train a legal research tool</td><td><span class="lgst rul">Ruled</span><br>The Third Circuit ruled on September 29, 2026 that this was not fair use. The court noted that Ross's AI was not generative. Ross says it will seek Supreme Court review.</td></tr>
+        <tr><td>New York Times and other news publishers v. OpenAI and Microsoft</td><td>Newspapers</td><td>Training on articles, and what the chatbot outputs</td><td><span class="lgst pen">Pending</span><br>Summary judgment motions were argued in October 2026. No trial date has been reported. In September 2026 the US Justice Department filed a statement saying training should not expose developers to broad liability.</td></tr>
+        <tr><td>Disney and Universal v. Midjourney, and Warner Bros. Discovery v. Midjourney</td><td>Film studios</td><td>Training on their films, and images of their characters</td><td><span class="lgst pen">Pending</span><br>Midjourney says fair use. In July 2026 it asked for discovery into the studios' own use of AI. No ruling has been reported.</td></tr>
+        <tr><td>Andersen v. Stability AI, Midjourney, Runway and DeviantArt</td><td>Visual artists</td><td>Image models trained on artists' work</td><td><span class="lgst pen">Pending</span><br>A January 2026 filing lists a trial for April 5, 2027. Sources disagree on some dates.</td></tr>
+        <tr><td>Lehrman v. Lovo</td><td>Voice actors</td><td>Cloned voices sold as AI voiceover</td><td><span class="lgst rul">Ruled</span><br>In July 2025 a judge let contract and right of publicity claims go ahead and dismissed most copyright and trademark claims. Commentators read it as pointing performers toward state law.</td></tr>
+        <tr class="group"><td colspan="4">Canada</td></tr>
+        <tr><td>News publishers v. OpenAI</td><td>Canadian Press, Torstar, The Globe and Mail, Postmedia, CBC/Radio-Canada</td><td>News content used to train ChatGPT without permission or payment</td><td><span class="lgst rul">Ruled</span><br>Ontario's Superior Court kept the case in Ontario in November 2025. The Court of Appeal dismissed OpenAI's appeal on November 13, 2026. Coverage calls it the first Canadian case on training generative AI. The same publishers have also sued Anthropic.</td></tr>
+        <tr class="group"><td colspan="4">United Kingdom and Europe</td></tr>
+        <tr><td>Getty Images v. Stability AI</td><td>Photo agency</td><td>Images used to train an image model</td><td><span class="lgst rul">Ruled</span><br>The UK High Court ruled on November 4, 2025. Getty won a narrow trademark point. Commentary says the court found no copyright infringement because the model did not store the images.</td></tr>
+        <tr><td>GEMA v. OpenAI</td><td>German music rights society</td><td>Song lyrics reproduced in outputs</td><td><span class="lgst rul">Ruled</span><br>A Munich court largely upheld GEMA's claims on November 11, 2025, including damages. Under appeal.</td></tr>
+        <tr><td>GEMA v. Suno</td><td>German music rights society</td><td>Music used to train an AI music generator</td><td><span class="lgst rul">Ruled</span><br>A Munich court largely upheld GEMA's claims on July 31, 2026. Commentary says it found infringement in both training and outputs.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Status tags: Settled means money is changing hands. Ruled means a court has decided something, which may still be appealed. Pending means no decision on the main question.</p>
+  </div>
+
+  <div>
+    <div class="panel stack">
+      <h3>What the pattern says</h3>
+      <p>The fight is about two things: what the model was trained on, and what it produces. In the US, two judges so far have treated training on lawfully obtained books as fair use, while piracy and copying a rival product for a competing tool have gone the other way. Courts in Germany have sided more often with rights holders, and the UK ruling went the other way on whether a model stores images.</p>
+      <p>Money has moved in one large case, the Anthropic settlement, and that was about pirated books. Disney and OpenAI announced a licensing deal for Sora in December 2025, and it ended in March 2026 when OpenAI shut Sora down. Reuters reported that no money had changed hands.</p>
+    </div>
+  </div>
+
+  <div class="srcs">
+    <span class="tc">Sources for this reel</span>
+    <ul>
+      <li><a href="https://copyrightalliance.org/ai-copyright-lawsuit-developments-2025/" target="_blank" rel="noopener">Copyright Alliance, AI copyright lawsuit developments in 2025</a></li>
+      <li><a href="https://news.bloomberglaw.com/ip-law/anthropic-authors-1-5-billion-deal-receives-final-approval" target="_blank" rel="noopener">Bloomberg Law, Anthropic settlement final approval</a> and <a href="https://www.authorsguild.org/advocacy/artificial-intelligence/what-authors-need-to-know-about-the-anthropic-settlement/" target="_blank" rel="noopener">Authors Guild, what authors need to know</a></li>
+      <li><a href="https://www.polsinelli.com/melenie-van/publications/ai-vs-authors-update-court-approves-historic-anthropic-settlement-while-meta-litigation-continues" target="_blank" rel="noopener">Polsinelli, Anthropic settlement and Meta litigation</a></li>
+      <li><a href="https://www.lawnext.com/2026/09/3rd-circuit-rules-for-thomson-reuters-in-its-copyright-fight-against-legal-research-startup-ross.html" target="_blank" rel="noopener">LawNext, Third Circuit rules for Thomson Reuters</a></li>
+      <li><a href="https://news.bgov.com/ip-law/new-york-times-narrows-openai-suit-targets-microsofts-conduct" target="_blank" rel="noopener">Bloomberg Law, New York Times narrows OpenAI suit</a></li>
+      <li><a href="https://www.thewrap.com/warner-bros-midjourney-lawsuit/" target="_blank" rel="noopener">TheWrap, Warner Bros. sues Midjourney</a> and <a href="https://www.theartnewspaper.com/2026/07/09/midjourney-demands-hollywood-AI-secrets" target="_blank" rel="noopener">The Art Newspaper, Midjourney demands Hollywood's AI secrets</a></li>
+      <li><a href="https://chatgptiseatingtheworld.com/2026/02/03/sarah-andersens-copyright-lawsuit-the-1st-filed-v-ai-companies-gets-pushed-back-again-at-her-request/" target="_blank" rel="noopener">Andersen v. Stability AI schedule update</a></li>
+      <li><a href="https://news.bloomberglaw.com/ip-law/voice-actors-advance-some-claims-in-ai-voiceover-copyright-suit" target="_blank" rel="noopener">Bloomberg Law, voice actors advance some claims against Lovo</a></li>
+      <li><a href="https://www.cp24.com/news/canada/2026/11/13/court-allows-news-publishers-copyright-lawsuit-against-openai-to-go-ahead/" target="_blank" rel="noopener">Canadian Press via CP24, court allows publishers' lawsuit against OpenAI</a></li>
+      <li><a href="https://www.osler.com/en/insights/updates/german-and-u-k-courts-diverge-on-whether-ai-models-infringe-copyright/" target="_blank" rel="noopener">Osler, German and UK courts diverge</a> and <a href="https://www.simmons-simmons.com/en/publications/cmszvaaz6003oug849s2sqawl/gema-v-suno-ai-key-eu-decision-on-ai-training-outputs-and-copyright" target="_blank" rel="noopener">Simmons and Simmons, GEMA v Suno</a></li>
+      <li><a href="https://www.thewrap.com/industry-news/business/openai-sora-video-app-shutting-down/" target="_blank" rel="noopener">TheWrap, Disney ends OpenAI partnership after Sora shuts down</a></li>
+    </ul>
+  </div>
+</section>
+
+<!-- REEL 8 -->
+<section class="stack" aria-labelledby="r4">
+  <div class="reelhead">
+    <div class="row"><span class="tc">Reel 7 · TC 02:00:00:00</span><span class="tc">The open question</span></div>
+    <h2 id="r4">Where accountability goes missing</h2>
+    <p class="lede">A feature is one click inside a tool the artist already trusts. Follow the shot downstream and see who can know.</p>
+  </div>
+  <div class="chain">
+    <div class="node"><span class="tag">Step 1</span><h3>Software vendor</h3><span class="knows">Knows what the model is and what trained it.</span></div>
+    <div class="node"><span class="tag">Step 2</span><h3>Editor or artist</h3><span class="knows">Knows a button was pressed. May not know what sits behind it.</span></div>
+    <div class="node"><span class="tag">Step 3</span><h3>Post house</h3><span class="knows">Sees the delivered shot. The method may not be logged.</span></div>
+    <div class="node blind"><span class="tag">Step 4</span><h3>Studio or distributor</h3><span class="knows">Often relies on a signed deliverables sheet.</span></div>
+    <div class="node blind"><span class="tag">Step 5</span><h3>Audience</h3><span class="knows">Told nothing on screen, in most cases.</span></div>
+  </div>
+  <div class="scen">
+    <div class="panel"><span class="tc">Scenario A</span><h3>The language swap</h3><p>One click dubs and subtitles a whole feature. Dialogue is replaced, the actor's voice may be cloned, the lips may be redrawn. Did the actor consent? Was the translation checked by a person?</p></div>
+    <div class="panel"><span class="tc">Scenario B</span><h3>The two second plate</h3><p>A stable establishing shot of New York in 1966, requested and delivered in minutes. No archive licence, no photographer, no credit. Is it presented as real? Who decided?</p></div>
+  </div>
+  <div class="panel stack">
+    <h3>Four questions every tool should be able to answer</h3>
+    <div class="q">
+      <div><b>What changed</b>Did it generate, alter or replace picture or sound?</div>
+      <div><b>Whose work</b>What data trained the model, and was it licensed?</div>
+      <div><b>Whose face and voice</b>Was a performer's likeness copied or synthesized?</div>
+      <div><b>Who approved</b>Who signed off, and where is that recorded?</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span class="tc">About the sources</span>
+  <span>Each section lists its sources. Tool details come from vendor announcements and trade press, and court details come from press reports, all current to late November 2026. This page is information only and is not legal advice.</span>
+</footer>
+</div>
+
+<script>
+// 2 = built in, 1 = partner / plug in / separate app, 0 = none found. Each note is the feature name.
+const COLS=[["tt","Transcribe and translate"],["dc","Dialogue clean up and voice"],["gen","Generate or extend footage"],["roto","Auto masking and roto"],["up","Upscale, retime, denoise"],["dub","Dubbing and lip sync"]];
+const ROWS=[
+ ["g","Picture edit"],
+ ["Avid Media Composer",[1,0,0,0,0,1],{tt:"Transcript tools in app, translation through partners",dub:"Flawless as an AI extension. A Gemini panel was shown as a preview in 2026.8"}],
+ ["Adobe Premiere Pro",[2,2,2,2,1,1],{tt:"Speech to text and caption translation",dc:"Enhance Speech",gen:"Generative Extend",roto:"Object Mask",up:"Third party plug ins",dub:"Adobe's separate Firefly tools"}],
+ ["DaVinci Resolve Studio",[2,2,0,2,2,1],{tt:"Transcription and subtitle tools",dc:"Voice Isolation, Dialogue Leveler",roto:"Magic Mask",up:"Super Scale, Speed Warp, noise reduction",dub:"AI Speech Generator in Resolve 21"}],
+ ["Final Cut Pro",[1,2,0,2,0,0],{tt:"Transcribe to captions",dc:"Voice Isolation",roto:"Magnetic Mask"}],
+ ["g","Sound"],
+ ["Pro Tools",[2,2,0,0,0,0],{tt:"Speech to text analysis",dc:"AI Stem Separator, reported to run locally"}],
+ ["iZotope RX",[0,2,0,0,0,0],{dc:"Dialogue Isolate, De-reverb"}],
+ ["g","Visual effects"],
+ ["Foundry Nuke",[0,0,1,2,1,0],{gen:"Community ML models",roto:"CopyCat and ML tools",up:"ML models"}],
+ ["Autodesk Flame",[0,0,0,2,2,0],{roto:"ML extraction of people, sky, depth",up:"ML Timewarp"}],
+ ["After Effects",[0,0,1,2,0,0],{gen:"Firefly in sibling Adobe apps",roto:"Roto Brush 3"}],
+ ["g","Generative and localization"],
+ ["Runway",[0,0,2,2,2,0],{gen:"Video generation",roto:"Background removal",up:"Video upscale"}],
+ ["Adobe Firefly",[1,0,2,0,0,2],{gen:"Video and image generation",dub:"Translate audio and video",tt:"Captions"}],
+ ["ElevenLabs",[2,2,0,0,0,2],{tt:"Speech to text",dc:"Voice Isolator",dub:"Dubbing Studio"}],
+ ["Flawless AI",[0,0,0,0,0,2],{dub:"Visual dubbing"}],
+ ["Topaz Video AI",[0,0,0,0,2,0],{up:"AI upscale and frame rate"}]
+];
+const LABEL={2:"Built in",1:"Partner or separate app",0:"None found"};
+const tbl=document.getElementById("matrix");
+let h="<thead><tr><th>Software</th>"+COLS.map(c=>"<th>"+c[1]+"</th>").join("")+"<th>Jobs covered</th></tr></thead><tbody>";
+const tools=ROWS.filter(r=>r[0]!=="g");
+ROWS.forEach(r=>{
+  if(r[0]==="g"){h+='<tr class="group"><td colspan="8">'+r[1]+"</td></tr>";return;}
+  const [name,v,n]=r;
+  h+="<tr><td>"+name+"</td>"+v.map((x,i)=>{
+    const note=n[COLS[i][0]]||LABEL[x];
+    const cls=x===2?"full":x===1?"half":"";
+    return '<td><i class="dot '+cls+'" role="img" aria-label="'+LABEL[x]+': '+note+'" title="'+LABEL[x]+': '+note+'"></i></td>';
+  }).join("")+'<td class="score">'+v.filter(x=>x===2).length+" of 6</td></tr>";
+});
+tbl.innerHTML=h+"</tbody>";
+const N=tools.length;
+document.getElementById("bars").innerHTML=COLS.map((c,i)=>{
+  const k=tools.filter(r=>r[1][i]===2).length;
+  return '<div class="bar"><span>'+c[1]+'</span><div class="track"><div class="fill" style="width:'+(k/N*100)+'%"></div></div><span class="n">'+k+" of "+N+"</span></div>";
+}).join("");
+document.getElementById("barnote").textContent="Counted from the "+N+" tools in the table above. This is a sample of common tools, not the whole market.";
+</script>
+<script>
+const S={ship:["Shipping","ship"],beta:["Beta","beta"],prev:["Preview","beta"],unc:["Single source","unc"]};
+const L=[
+ {n:"Agentic AI",c:"--l6",kw:"Memory, planning, tool use, autonomous execution",
+  today:"Real but early. A person types a request and the software carries out several steps inside the open project. Today that is mostly housekeeping and rough assembly, not finished editing.",
+  tools:[
+   {t:"Adobe Premiere AI Assistant",s:"beta",d:"A chat panel that carries out tasks inside an open project. Early users report organizing assets and adding markers."},
+   {t:"After Effects AI Assistant",s:"beta",d:"Announced September 8, 2026. Handles project wide organizing and technical tasks from plain language instructions."},
+   {t:"Avid Media Composer with Gemini",s:"prev",d:"A Google Gemini panel shown with Media Composer 2026.8 at IBC 2026. Aimed at finding media and building rough cuts. Part of a multi year Avid and Google Cloud partnership."},
+   {t:"DaVinci Resolve Studio",s:"unc",d:"One source reports an MCP server that lets a chat assistant run multi step tasks in a project. Not confirmed by a second source."},
+   {t:"Eddie AI and invideo",s:"ship",d:"Third party assistants that work on footage and hand the result to Premiere, Resolve or Final Cut Pro."}],
+  world:"United States: Adobe and Avid with Google Cloud. Australia: Blackmagic Design, maker of Resolve. No independent tests on real professional projects turned up.",
+  next:"An agent that conforms a cut, makes subtitles and dubs in twenty languages, checks quality and delivers overnight, with a person signing off at the end.",
+  q:"Who approved the steps nobody watched, and is there a log a person can read?"},
+ {n:"Generative AI",c:"--l5",kw:"LLMs, diffusion models, multimodal models, VAEs",
+  today:"Making new picture, sound and text that was never shot or recorded: extending a clip, translating captions, creating a voice, searching footage by describing it.",
+  tools:[
+   {t:"Premiere Generative Extend",s:"ship",d:"Lengthens a clip and its audio using Adobe Firefly. Works in 4K and vertical video, limited to about 10 seconds. Results carry Content Credentials that mark them as AI generated."},
+   {t:"Premiere Generative Media Tool",s:"ship",d:"Announced September 8, 2026. Draw a range on a track, describe what you want and generate video or sound effects in place. It can use Adobe Firefly or partner models from Google Veo, Kling, Runway and Luma, so the model behind a shot can change from one request to the next. Soundscape and music generation are in beta."},
+   {t:"Premiere caption translation",s:"ship",d:"Converts captions into 27 languages and can show several caption tracks at once."},
+   {t:"Resolve 21 AI Speech Generator",s:"ship",d:"Makes speech from text. Reports say it can create a voice from a clip as short as 10 seconds, with control of speed, pitch and inflection."},
+   {t:"Resolve 21 IntelliSearch",s:"ship",d:"Searches a project by describing what you want. IntelliScript also now accepts Final Draft or plain text scripts."},
+   {t:"Media Composer extensions",s:"ship",d:"Flawless, Quickture and Acclaim Audio are offered as AI powered extensions in Media Composer."}],
+  world:"Netflix said generative AI made a building collapse shot in the Argentine series El Eternauta, then published rules for partners in August 2025. Lionsgate and Runway signed a studio deal (US). Flawless AI (UK) does visual dubbing. Deepdub (Israel) and ElevenLabs do voice dubbing. Respeecher (Ukraine) converts voices.",
+  next:"Pickup shots and plates made on demand, a whole film dubbed with lips matched in every language, restored archive footage.",
+  q:"Whose work trained it, was its use disclosed, and did the performer agree to a copied voice or face?"},
+ {n:"Deep learning",c:"--l4",kw:"Transformers, CNNs, RNNs, LSTMs, autoencoders",
+  today:"Tools that look at picture or sound and change or separate it: masks, depth, stems, faces, sharpness.",
+  tools:[
+   {t:"Resolve 21 picture tools",s:"ship",d:"Magic Mask (with a new render and replace function), CineFocus, Face Age Transformer, Face Reshaper, Blemish Removal, UltraSharpen and Motion Deblur."},
+   {t:"Autodesk Flame 2027.1 and 2027.2",s:"ship",d:"Machine learning depth maps for indoor and outdoor shots, an Isolate tool that makes mattes with machine learning, and a model that makes normal maps from video for relighting."},
+   {t:"Premiere AI audio tools",s:"beta",d:"Public beta features announced September 8, 2026: crosstalk separation for overlapping dialogue, automatic ducking and a new speed change algorithm."},
+   {t:"Pro Tools 2026.11",s:"ship",d:"An AI stem separator, reported to run locally on the computer, and speech to text analysis built into the app."},
+   {t:"Foundry Nuke 17",s:"ship",d:"Released February 26, 2026. BigCat trains machine learning on tens or hundreds of shots at once, building on CopyCat. Used for roto assist, cleanup and reflection removal more than for generating images. Foundry says CopyCat's core models use licensed data."}],
+  world:"Australia: Blackmagic Design. United States: Autodesk and Avid. United Kingdom: Foundry. Metaphysic (UK) did real time face work on the film Here. Wētā FX (New Zealand) uses machine learning in facial work.",
+  next:"Cleanup and rough conforming done as footage is shot, dailies that arrive already searchable and synced.",
+  q:"Does a cleaned voice or an altered face still match what the performer actually gave?"},
+ {n:"Neural networks",c:"--l3",kw:"Perceptrons, cost functions, backpropagation, hidden layers",
+  today:"Mostly invisible. This is the machinery inside the layers above, now doing single jobs such as upscaling and cleanup.",
+  tools:[
+   {t:"Autodesk Flame 2026 upscaler",s:"ship",d:"A machine learning upscaling system added in Flame 2026."},
+   {t:"Retiming and denoise tools",s:"unc",d:"Speed Warp in Resolve and ML Timewarp in Flame use this layer. Not independently re-checked."}],
+  world:"Found everywhere that professional software is sold.",
+  next:"Small models that run on a laptop or camera, so footage never leaves the room.",
+  q:"Where does the model run, and does the footage leave the building?"},
+ {n:"Machine learning",c:"--l2",kw:"Supervised, unsupervised, classification, reinforcement, regression",
+  today:"Software that sorts and labels: what is in a shot, which clip is a slate, what belongs together.",
+  tools:[
+   {t:"Premiere Media Intelligence",s:"ship",d:"Recognizes objects, camera angles and metadata so editors can search clips without logging them by hand. Adobe says it can search terabytes of footage in seconds."},
+   {t:"Resolve 21 Slate ID",s:"ship",d:"One of the nine new AI tools in Resolve 21. Reading slates is a labelling job of this kind."},
+   {t:"Avid Content Core",s:"ship",d:"A cloud data layer connected to Media Composer. Generally available since April 2026, with insights and intelligent media management added in September 2026."}],
+  world:"Used by broadcasters and streamers to organize archives. No single named example could be verified.",
+  next:"Predicting schedule and budget risk from past shows, flagging continuity errors before the lock.",
+  q:"Who checks the tags and the mistakes?"},
+ {n:"Classical AI",c:"--l1",kw:"Symbolic AI, expert systems, knowledge representation, logic",
+  today:"Rules a person wrote down: relinking and conforming media, delivery checks for loudness, format and captions, and metadata records.",
+  tools:[
+   {t:"Adobe Content Credentials",s:"ship",d:"A metadata record attached to Generative Extend results saying the media is AI generated. This is the closest working example of built in disclosure."},
+   {t:"Delivery and QC checkers",s:"unc",d:"Every distributor specifies loudness, format and caption rules and checks them. No current product list was checked."}],
+  world:"Every distributor's delivery specification works this way. Netflix asks partners and vendors to tell it before using generative AI, allows temp uses such as mood boards with advance notice, and requires written approval for some uses.",
+  next:"Rules that check for AI disclosure, consent and licence records before a show can be delivered.",
+  q:"Who writes the rules for AI disclosure? This is the layer where accountability can be built in."}
+];
+const list=document.getElementById("lx-layers"),det=document.getElementById("lx-detail");
+function lxShow(i){
+  const x=L[i];
+  document.querySelectorAll("#lx-layers button").forEach((b,j)=>b.setAttribute("aria-pressed",j===i?"true":"false"));
+  det.style.setProperty("--c","var("+x.c+")");
+  det.innerHTML='<div><span class="lx-tag">Layer '+(L.length-i)+' of '+L.length+'</span><h2>'+x.n+'</h2></div>'
+   +'<div class="lx-blk"><h3>In post today</h3><p>'+x.today+'</p></div>'
+   +'<div class="lx-blk"><h3>Professional tools right now</h3><div class="lx-tools">'
+   +x.tools.map(t=>'<div class="lx-tool"><span class="lx-tag '+S[t.s][1]+'">'+S[t.s][0]+'</span><b>'+t.t+'</b><span class="d">'+t.d+'</span></div>').join("")
+   +'</div></div>'
+   +'<div class="lx-blk"><h3>Around the world</h3><p>'+x.world+'</p></div>'
+   +'<div class="lx-blk"><h3>What could come</h3><p>'+x.next+'</p></div>'
+   +'<div class="lx-blk lx-aq"><h3>The accountability question</h3><p>'+x.q+'</p></div>';
+}
+L.forEach((x,i)=>{
+  const li=document.createElement("li");
+  const b=document.createElement("button");
+  b.type="button";b.style.setProperty("--c","var("+x.c+")");
+  b.innerHTML='<span class="nm">'+x.n+'</span><span class="kw">'+x.kw+'</span>';
+  b.addEventListener("click",()=>lxShow(i));
+  li.appendChild(b);list.appendChild(li);
+});
+lxShow(0);
+</script>
+<script>
+const LOGOS={}; // company name to data URI, filled in when official logo files are supplied
+const FT={A:["Built in, the vendor's own models","--teal"],B:["Built in, calls another company's model","--amber"],C:["Third party extension","--l1"],D:["Chat assistant or agent","--l4"]};
+const FS=[
+ {id:"pp",n:"Premiere Pro",co:"Adobe",d:"Picture"},
+ {id:"ae",n:"After Effects",co:"Adobe",d:"Visual effects"},
+ {id:"mc",n:"Media Composer",co:"Avid",d:"Picture"},
+ {id:"pt",n:"Pro Tools",co:"Avid",d:"Sound"},
+ {id:"dr",n:"DaVinci Resolve",co:"Blackmagic Design",d:"Picture, sound, colour"},
+ {id:"fl",n:"Flame",co:"Autodesk",d:"Visual effects"},
+ {id:"nk",n:"Nuke",co:"Foundry",d:"Visual effects"}];
+const FA=[
+ {id:"fi",n:"Firefly",co:"Adobe"},{id:"veo",n:"Veo",co:"Google"},{id:"kl",n:"Kling",co:""},{id:"rw",n:"Runway",co:""},{id:"lm",n:"Luma",co:""},
+ {id:"aas",n:"AI Assistant (beta)",co:"Adobe"},{id:"gem",n:"Gemini",co:"Google"},
+ {id:"fw",n:"Flawless",co:""},{id:"qk",n:"Quickture",co:""},{id:"ac",n:"Acclaim Audio",co:""},
+ {id:"avm",n:"On device AI models",co:"Avid"},{id:"pte",n:"Third party Extensions",co:"Avid"},
+ {id:"bnm",n:"Neural Engine",co:"Blackmagic Design"},{id:"mcp",n:"Chat assistant (MCP)",co:"single source"},
+ {id:"adk",n:"Machine learning models",co:"Autodesk"},{id:"fnd",n:"CopyCat, BigCat, Cattery",co:"Foundry"}];
+// [from, to, type, tooltip, dashed]
+const FE=[
+ ["pp","fi","A","Generative Extend and the Generative Media Tool use Adobe Firefly"],
+ ["pp","veo","B","Generative Media Tool can use Google Veo"],
+ ["pp","kl","B","Generative Media Tool can use Kling"],
+ ["pp","rw","B","Generative Media Tool can use Runway"],
+ ["pp","lm","B","Generative Media Tool can use Luma"],
+ ["pp","aas","D","Premiere AI Assistant, public beta"],
+ ["ae","aas","D","After Effects AI Assistant, public beta"],
+ ["mc","gem","B","Google Gemini through Google Cloud and Avid Content Core. A Gemini panel was previewed in Media Composer 2026.8"],
+ ["mc","fw","C","Flawless as a Media Composer AI extension"],
+ ["mc","qk","C","Quickture as a Media Composer AI extension"],
+ ["mc","ac","C","Acclaim Audio as a Media Composer AI extension"],
+ ["pt","avm","A","AI Stem Separator, reported to run locally, and speech to text analysis"],
+ ["pt","pte","C","New Extensions format for third party tools in Pro Tools 2026.11"],
+ ["dr","bnm","A","Resolve 21 AI tools run on the DaVinci Neural Engine"],
+ ["dr","mcp","D","One source reports a Resolve Studio MCP server for chat assistants. Not confirmed by a second source",true],
+ ["fl","adk","A","Flame 2027 machine learning depth, matte, normal map and upscaling models"],
+ ["nk","fnd","A","Nuke 17 CopyCat and BigCat, plus Foundry hosted Cattery models"]];
+(function(){
+ const NS="http://www.w3.org/2000/svg",W=1000,LW=230,RX=740,RW=260,RH=34,RG=8,LH=58;
+ const rI={};FA.forEach((a,i)=>rI[a.id]=i);
+ const rc=i=>12+i*(RH+RG)+RH/2;
+ const ly=FS.map(s=>{const t=FE.filter(e=>e[0]===s.id).map(e=>rc(rI[e[1]]));return t.reduce((a,b)=>a+b,0)/t.length-LH/2;});
+ for(let i=1;i<ly.length;i++){if(ly[i]<ly[i-1]+LH+10)ly[i]=ly[i-1]+LH+10;}
+ const H=Math.max(12+FA.length*(RH+RG),ly[ly.length-1]+LH+12);
+ const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+ const svg=el("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Flowchart linking each professional editing, sound and visual effects tool to the AI it connects to. A list version follows."});
+ svg.style.width="100%";svg.style.minWidth="900px";svg.style.height="auto";svg.style.display="block";
+ const paths=[];
+ FE.forEach(e=>{
+  const si=FS.findIndex(s=>s.id===e[0]);const y1=ly[si]+LH/2,y2=rc(rI[e[1]]);
+  const p=el("path",{d:"M"+LW+","+y1+" C"+(LW+250)+","+y1+" "+(RX-250)+","+y2+" "+RX+","+y2,class:"fc-edge"},svg);
+  p.style.stroke="var("+FT[e[2]][1]+")";if(e[4])p.setAttribute("stroke-dasharray","6 5");
+  p._s=e[0];p._t=e[1];paths.push(p);
+  el("title",{},p).textContent=e[3];
+ });
+ function hl(id){paths.forEach(p=>p.classList.toggle("dim",id!==null&&p._s!==id&&p._t!==id));}
+ function node(x,y,w,h,id,lines,logoCo){
+  const g=el("g",{class:"fc-g",tabindex:"0"},svg);
+  el("rect",{x:x,y:y,width:w,height:h,rx:4,class:"fc-node"},g);
+  const off=LOGOS[logoCo]?44:0;
+  if(LOGOS[logoCo])el("image",{href:LOGOS[logoCo],x:x+8,y:y+(h-30)/2,width:30,height:30,preserveAspectRatio:"xMidYMid meet"},g);
+  lines(g,x+12+off,y);
+  g.addEventListener("mouseenter",()=>hl(id));g.addEventListener("mouseleave",()=>hl(null));
+  g.addEventListener("focus",()=>hl(id));g.addEventListener("blur",()=>hl(null));
+  g.addEventListener("click",()=>hl(id));
+ }
+ FS.forEach((s,i)=>node(0,ly[i],LW,LH,s.id,(g,tx,y)=>{
+  el("text",{x:tx,y:y+25,class:"fc-n"},g).textContent=s.n;
+  el("text",{x:tx,y:y+44,class:"fc-s"},g).textContent=s.co+" · "+s.d;
+ },s.co));
+ FA.forEach((a,i)=>node(RX,12+i*(RH+RG),RW,RH,a.id,(g,tx,y)=>{
+  const t=el("text",{x:tx,y:y+RH/2+5,class:"fc-r"},g);t.textContent=a.n;
+  if(a.co){const s=el("tspan",{class:"fc-s",dx:8},t);s.textContent=a.co;}
+ },a.co));
+ document.getElementById("fc-chart").appendChild(svg);
+ document.getElementById("fc-legend").innerHTML=Object.keys(FT).map(k=>'<span><i style="--c:var('+FT[k][1]+')"></i>'+FT[k][0]+'</span>').join("")+'<span><i style="--c:var(--muted);border-top-style:dashed"></i>Dashed: single source, unconfirmed</span>';
+ document.getElementById("fc-list").innerHTML=FS.map(s=>'<li><b>'+s.n+'</b> ('+s.co+'): '+FE.filter(e=>e[0]===s.id).map(e=>{const a=FA[rI[e[1]]];return a.n+(a.co?' ('+a.co+')':'')+', '+FT[e[2]][0].toLowerCase()+(e[4]?', single source':'');}).join('; ')+'.</li>').join("");
+})();
+</script>
